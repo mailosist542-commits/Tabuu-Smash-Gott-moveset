@@ -988,45 +988,40 @@ z: (*my_pos).z
 });
 }
 }
-// --- 11. FINAL SMASH (Zieht Gegner 1 Stock ab, ohne dass er respawnt + Götter-Transformation!) ---
-if status_kind == *FIGHTER_STATUS_KIND_FINAL {
-FINAL_TIMER[entry_id] += 1;
-KineticModule::clear_speed_all(fighter.module_accessor);
-if !FINAL_TRIGGERED[entry_id] {
-FINAL_TRIGGERED[entry_id] = true;
-GOD_FORM_TIMER[entry_id] = 900; // 15 Sekunden Götter-Aura!
-macros::EFFECT(fighter, Hash40::new("sys_bg_criticalhit"), Hash40::new("top"), 0, 12, 0, 0, 0, 0, 2.0, 0, 0, 0, 0, 0, 0, true);
-macros::EFFECT(fighter, Hash40::new("sys_bomb_d"), Hash40::new("top"), 0, 12, 0, 0, 0, 0, 3.2, 0, 0, 0, 0, 0, 0, true);
-macros::PLAY_SE(fighter, Hash40::new("se_common_bomb_l"));
-// Gegner verliert 1 Stock direkt im Stock-Zähler, kämpft aber mit seinen Prozenten weiter!
-let my_id = (*fighter.module_accessor).battle_object_id;
-for obj_id in 0..8 {
-let t_boma = sv_battle_object::module_accessor(obj_id);
-if !t_boma.is_null() && obj_id != my_id {
-let t_entry = WorkModule::get_int(t_boma, *FIGHTER_INSTANCE_WORK_ID_INT_ENTRY_ID);
-let fighter_manager = *(FIGHTER_MANAGER as *mut *mut smash::app::FighterManager);
-if !fighter_manager.is_null() {
-let info = FighterManager::get_fighter_information(fighter_manager, smash::app::FighterEntryID(t_entry));
-if !info.is_null() {
-let cur_stocks = FighterInformation::stock_count(info);
-if cur_stocks > 1 {
-FighterInformation::set_stock_count(info, cur_stocks - 1);
-}
-}
-}
-}
-}
-}
-if FINAL_TIMER[entry_id] >= 25 {
-FINAL_TIMER[entry_id] = 0;
-let next_st = if is_air { *FIGHTER_STATUS_KIND_FALL } else { *FIGHTER_STATUS_KIND_WAIT };
-StatusModule::change_status_request_from_script(fighter.module_accessor, next_st, true);
-}
-} else {
-FINAL_TRIGGERED[entry_id] = false;
-FINAL_TIMER[entry_id] = 0;
-}
-}
+// --- 11. FINAL SMASH (Zieht Gegner 1 Stock ab, behält aber seine alten Prozente & Position!) ---
+        if status_kind == *FIGHTER_STATUS_KIND_FINAL {
+            FINAL_TIMER[entry_id] += 1;
+            KineticModule::clear_speed_all(fighter.module_accessor);
+            if !FINAL_TRIGGERED[entry_id] {
+                FINAL_TRIGGERED[entry_id] = true;
+                GOD_FORM_TIMER[entry_id] = 900; // 15 Sekunden Götter-Aura!
+                macros::EFFECT(fighter, Hash40::new("sys_bg_criticalhit"), Hash40::new("top"), 0, 12, 0, 0, 0, 0, 2.0, 0, 0, 0, 0, 0, 0, true);
+                macros::EFFECT(fighter, Hash40::new("sys_bomb_d"), Hash40::new("top"), 0, 12, 0, 0, 0, 0, 3.2, 0, 0, 0, 0, 0, 0, true);
+                macros::PLAY_SE(fighter, Hash40::new("se_common_bomb_l"));
+
+                let my_id = (*fighter.module_accessor).battle_object_id;
+                for obj_id in 0..8 {
+                    let t_boma = sv_battle_object::module_accessor(obj_id);
+                    if !t_boma.is_null() && obj_id != my_id {
+                        let saved_dmg = DamageModule::damage(t_boma, 0);
+                        let saved_pos = *PostureModule::pos(t_boma);
+                        // Offiziellen Stock-Abzug auslösen und alte Prozente + Position sofort wiederherstellen!
+                        StatusModule::change_status_request_from_script(t_boma, *FIGHTER_STATUS_KIND_DEAD, true);
+                        DamageModule::add_damage(t_boma, saved_dmg, 0);
+                        PostureModule::set_pos(t_boma, &saved_pos);
+                    }
+                }
+            }
+            if FINAL_TIMER[entry_id] >= 25 {
+                FINAL_TIMER[entry_id] = 0;
+                let next_st = if is_air { *FIGHTER_STATUS_KIND_FALL } else { *FIGHTER_STATUS_KIND_WAIT };
+                StatusModule::change_status_request_from_script(fighter.module_accessor, next_st, true);
+            }
+        } else {
+            FINAL_TRIGGERED[entry_id] = false;
+            FINAL_TIMER[entry_id] = 0;
+        }
+    }
 }
 pub fn install() {
 Agent::new("edge")
